@@ -13,6 +13,10 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
+  <script>
+    // Apply the saved theme before the page paints (avoids a flash).
+    (function () { var t = localStorage.getItem('mathsteps.theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+  </script>
 </head>
 <body>
   <main id="app">
@@ -32,11 +36,12 @@
         <div class="stat"><span class="stat-num" id="home-today">0/3</span><span class="stat-label">today</span></div>
       </div>
 
-      <div class="segmented" role="tablist">
+      <div class="segmented three" id="mode-switch" role="tablist">
         <button class="seg active" data-mode="practice">Practice</button>
         <button class="seg" data-mode="timed">Timed ⏱</button>
+        <button class="seg" data-mode="record">Record 🏆</button>
       </div>
-      <p class="mode-hint" id="mode-hint">No clock. Take your time.</p>
+      <p class="mode-hint" id="mode-hint"></p>
 
       <div class="level-list" id="level-list"></div>
     </section>
@@ -51,7 +56,7 @@
         <div class="timer" id="timer"></div>
       </header>
 
-      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="progress-track" id="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
       <div class="timebar-track hidden" id="timebar-track"><div class="timebar-fill" id="timebar-fill"></div></div>
 
       <div class="question-area">
@@ -109,12 +114,23 @@
         <button class="icon-btn small" id="cal-next" aria-label="Next month">›</button>
       </div>
       <div class="calendar" id="calendar"></div>
+      <p class="cal-hint">Tap a day to see what was done.</p>
       <div class="legend">
         <span><i class="dot done"></i>Goal met</span>
         <span><i class="dot partial"></i>Practiced</span>
       </div>
 
+      <div class="day-detail" id="day-detail"></div>
+
       <div class="settings">
+        <div class="setting">
+          <span>Theme</span>
+          <div class="segmented three small" id="theme-switch">
+            <button class="seg" data-theme="system">Auto</button>
+            <button class="seg" data-theme="light">Light</button>
+            <button class="seg" data-theme="dark">Dark</button>
+          </div>
+        </div>
         <label class="setting">
           <span>Daily goal (rounds passed)</span>
           <select id="goal-select">
@@ -127,10 +143,21 @@
           <span>How points work</span>
         </div>
         <p class="small-print">
+          Get all 10 right to unlock the next level. 8 or more correct earns points.
           Each level gives more points than the one before. You get full points the first time you pass a level,
           then 60%, 40% and 25% on repeats. After 3 perfect rounds the level is mastered and gives 10%.
           Timed mode gives ×1.5, plus a bonus for time left.
+          Record mode: answer as many as you can in 60 seconds. Beating your record earns the level's full points.
         </p>
+        <div class="setting"><span>Backup</span></div>
+        <div class="btn-row">
+          <button class="btn" id="btn-backup">Save backup</button>
+          <button class="btn" id="btn-restore">Restore</button>
+        </div>
+        <input type="file" id="restore-file" accept=".json,application/json" hidden>
+        <p class="small-print center" id="backup-note"></p>
+                <button class="btn" id="btn-update">Update app</button>
+        <p class="small-print center" id="update-note">Gets the newest version. Your progress is kept.</p>
         <button class="btn danger" id="btn-reset">Reset all progress</button>
       </div>
     </section>

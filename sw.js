@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever you change any file so phones pick up the update.
-const VERSION = 'v1';
+const VERSION = 'v4';
 const CACHE = 'mathsteps-' + VERSION;
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',

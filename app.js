@@ -6,11 +6,13 @@
    ============================================================ */
 
 const QUESTIONS_PER_ROUND = 10;
-const PASS_SCORE = 8;                       // correct answers needed to pass
+const PASS_SCORE = 8;                       // correct answers needed to earn points
+                                            // (all 10 correct are needed to unlock the next level)
 const REPEAT_FACTORS = [1, 0.6, 0.4, 0.25]; // by number of previous passes
 const MASTERED_FACTOR = 0.1;                // after 3 perfect rounds
 const MASTERED_AFTER = 3;
 const TIMED_MULTIPLIER = 1.5;
+const RECORD_SECONDS = 60;               // Record mode: as many as possible in this time
 const STORAGE_KEY = 'mathsteps.v1';
 
 /* ---------- helpers ---------- */
@@ -145,16 +147,19 @@ function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
 
 let state = load();
 let mode = localStorage.getItem('mathsteps.mode') || 'practice';
+if (!['practice', 'timed', 'record'].includes(mode)) mode = 'practice';
 
 function levelStats(i, m = mode) {
   const L = (state.levels[i] ||= {});
-  return (L[m] ||= { plays: 0, passes: 0, perfects: 0, best: 0, bestTimeLeft: 0 });
+  return (L[m] ||= { plays: 0, passes: 0, perfects: 0, best: 0, bestTimeLeft: 0, record: 0 });
 }
-function everPassed(i) {
+function sumStat(i, key) {
   const L = state.levels[i];
-  return !!L && ((L.practice?.passes || 0) + (L.timed?.passes || 0) > 0);
+  return L ? (L.practice?.[key] || 0) + (L.timed?.[key] || 0) : 0;
 }
-function isUnlocked(i) { return i === 0 || everPassed(i - 1); }
+// A level is completed by answering all questions correctly (Practice or Timed).
+const isCompleted = (i) => sumStat(i, 'perfects') > 0;
+const isUnlocked = (i) => i === 0 || isCompleted(i - 1);
 
 function repeatFactor(stats) {
   if (stats.perfects >= MASTERED_AFTER) return MASTERED_FACTOR;
@@ -199,16 +204,20 @@ function starsHTML(n) {
 }
 const starsFor = (correct) => (correct >= 10 ? 3 : correct >= 9 ? 2 : correct >= PASS_SCORE ? 1 : 0);
 
+const MODE_HINTS = {
+  practice: 'No clock. Get all 10 right to unlock the next level.',
+  timed: 'Beat the clock! ×1.5 points plus a bonus for time left.',
+  record: `${RECORD_SECONDS} seconds, no question limit. Answer as many as you can!`,
+};
+
 function renderHome() {
   $('home-points').textContent = state.points.toLocaleString();
   $('home-streak').textContent = currentStreak();
   const td = state.days[todayKey()];
   $('home-today').textContent = `${Math.min(td?.passed || 0, state.goal)}/${state.goal}`;
 
-  document.querySelectorAll('.seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
-  $('mode-hint').textContent = mode === 'timed'
-    ? 'Beat the clock! ×1.5 points plus a bonus for time left.'
-    : 'No clock. Take your time.';
+  document.querySelectorAll('#mode-switch .seg').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
+  $('mode-hint').textContent = MODE_HINTS[mode];
 
   const list = $('level-list');
   list.innerHTML = '';
@@ -223,23 +232,32 @@ function renderHome() {
     }
     const st = levelStats(i);
     const unlocked = isUnlocked(i);
-    const factor = repeatFactor(st);
-    const maxPts = Math.round(basePoints(i) * factor * (mode === 'timed' ? TIMED_MULTIPLIER : 1));
-    const mastered = st.perfects >= MASTERED_AFTER;
+
+    let side, descExtra = '';
+    if (mode === 'record') {
+      side = st.record
+        ? `<div class="level-record">🏆 ${st.record}</div><div class="level-pts">record</div>`
+        : `<div class="level-record muted">–</div><div class="level-pts">no record yet</div>`;
+      descExtra = ` · ${RECORD_SECONDS}s`;
+    } else {
+      const factor = repeatFactor(st);
+      const maxPts = Math.round(basePoints(i) * factor * (mode === 'timed' ? TIMED_MULTIPLIER : 1));
+      const mastered = st.perfects >= MASTERED_AFTER;
+      side = `<div class="level-stars">${starsHTML(starsFor(st.best))}</div>
+        <div class="level-pts ${mastered ? 'mastered' : ''}">${mastered ? 'Mastered' : 'up to'} ${maxPts} pts</div>`;
+      if (mode === 'timed') descExtra = ` · ${lvl.time}s`;
+    }
 
     const btn = document.createElement('button');
-    btn.className = 'level' + (st.passes ? ' passed' : '');
+    btn.className = 'level' + (isCompleted(i) ? ' passed' : '');
     btn.disabled = !unlocked;
     btn.innerHTML = `
       <div class="level-num">${unlocked ? i + 1 : '🔒'}</div>
       <div class="level-body">
         <div class="level-name">${lvl.name}</div>
-        <div class="level-desc">${lvl.desc}${mode === 'timed' ? ` · ${lvl.time}s` : ''}</div>
+        <div class="level-desc">${lvl.desc}${descExtra}</div>
       </div>
-      <div class="level-side">
-        <div class="level-stars">${starsHTML(starsFor(st.best))}</div>
-        <div class="level-pts ${mastered ? 'mastered' : ''}">${mastered ? 'Mastered' : 'up to'} ${maxPts} pts</div>
-      </div>`;
+      <div class="level-side">${side}</div>`;
     btn.addEventListener('click', () => startRound(i));
     list.appendChild(btn);
   });
@@ -248,9 +266,10 @@ function renderHome() {
 /* ---------- game ---------- */
 let game = null;
 
+function roundSeconds(g) { return g.mode === 'record' ? RECORD_SECONDS : LEVELS[g.level].time; }
+
 function startRound(levelIndex) {
   stopTimer();
-  const lvl = LEVELS[levelIndex];
   game = {
     level: levelIndex,
     mode,
@@ -260,10 +279,15 @@ function startRound(levelIndex) {
     locked: false,
     seen: new Set(),
     current: null,
-    endsAt: mode === 'timed' ? Date.now() + lvl.time * 1000 : null,
+    endsAt: null,
   };
-  $('game-title').textContent = `Level ${levelIndex + 1}`;
-  $('timebar-track').classList.toggle('hidden', mode !== 'timed');
+  const isRecord = mode === 'record';
+  if (mode !== 'practice') game.endsAt = Date.now() + roundSeconds(game) * 1000;
+
+  const rec = levelStats(levelIndex, 'record').record;
+  $('game-title').textContent = isRecord ? `Level ${levelIndex + 1} · 🏆 ${rec}` : `Level ${levelIndex + 1}`;
+  $('progress-track').classList.toggle('hidden', isRecord);
+  $('timebar-track').classList.toggle('hidden', mode === 'practice');
   $('timer').textContent = '';
   $('timer').classList.remove('low');
   show('game');
@@ -273,7 +297,9 @@ function startRound(levelIndex) {
 
 function makeQuestion() {
   const lvl = LEVELS[game.level];
-  const t = game.q / (QUESTIONS_PER_ROUND - 1);
+  // Difficulty ramps over the first 10 questions; in Record mode it then stays at the top.
+  const t = Math.min(1, game.q / (QUESTIONS_PER_ROUND - 1));
+  if (game.seen.size > 200) game.seen.clear();
   let q;
   for (let tries = 0; tries < 30; tries++) {
     q = lvl.gen(t);
@@ -283,16 +309,24 @@ function makeQuestion() {
   return q;
 }
 
+function updateCounter() {
+  if (game.mode === 'record') {
+    $('q-count').innerHTML = `Score <b>${game.correct}</b>`;
+  } else {
+    $('q-count').textContent = `${Math.min(game.q + 1, QUESTIONS_PER_ROUND)} / ${QUESTIONS_PER_ROUND}`;
+    $('progress-fill').style.width = `${(game.q / QUESTIONS_PER_ROUND) * 100}%`;
+  }
+}
+
 function nextQuestion() {
-  if (game.q >= QUESTIONS_PER_ROUND) return finishRound();
+  if (game.mode !== 'record' && game.q >= QUESTIONS_PER_ROUND) return finishRound();
   game.current = makeQuestion();
   game.input = '';
   game.locked = false;
   $('question').textContent = game.current.text;
-  $('q-count').textContent = `${game.q + 1} / ${QUESTIONS_PER_ROUND}`;
-  $('progress-fill').style.width = `${(game.q / QUESTIONS_PER_ROUND) * 100}%`;
   $('feedback').textContent = '';
   $('answer').className = 'answer';
+  updateCounter();
   renderInput();
 }
 
@@ -322,15 +356,16 @@ function checkAnswer() {
     $('feedback').textContent = `Answer: ${game.current.answer}`;
   }
   game.q++;
-  $('progress-fill').style.width = `${(game.q / QUESTIONS_PER_ROUND) * 100}%`;
+  updateCounter();
   const g = game;
-  setTimeout(() => { if (game === g && !g.finished) nextQuestion(); }, ok ? 500 : 1400);
+  const wait = ok ? (g.mode === 'record' ? 300 : 500) : (g.mode === 'record' ? 1000 : 1400);
+  setTimeout(() => { if (game === g && !g.finished) nextQuestion(); }, wait);
 }
 
 /* timer */
 let timerId = null;
 function startTimer() {
-  const total = LEVELS[game.level].time * 1000;
+  const total = roundSeconds(game) * 1000;
   const tick = () => {
     if (!game || !game.endsAt) return;
     const left = Math.max(0, game.endsAt - Date.now());
@@ -350,10 +385,61 @@ function stopTimer() { clearInterval(timerId); timerId = null; }
 /* ---------- results & points ---------- */
 let lastLevel = 0;
 
+function pointsCard(total, rows) {
+  return `<div class="points-total">+${total}</div>` +
+    rows.map(([a, b]) => `<div class="points-row"><span>${a}</span><span>${b}</span></div>`).join('');
+}
+
+function recordDay(passed, earned, entry) {
+  const d = day();
+  (d.log ||= []).push({ at: Date.now(), ...entry });
+  d.rounds++;
+  if (passed) d.passed++;
+  d.points += earned;
+  const goalJustMet = !d.done && d.passed >= state.goal;
+  if (goalJustMet) d.done = true;
+  return goalJustMet;
+}
+
+function finishRecordRun() {
+  const i = game.level;
+  const st = levelStats(i, 'record');
+  const prev = st.record;
+  const isNew = game.correct > prev;
+  const earned = isNew ? basePoints(i) : 0;
+
+  st.plays++;
+  if (isNew) st.record = game.correct;
+  state.points += earned;
+  // A record run counts toward the daily goal when it gets at least a full round's worth right.
+  const goalJustMet = recordDay(game.correct >= QUESTIONS_PER_ROUND, earned,
+    { level: i, mode: 'record', correct: game.correct, answered: game.q, points: earned, newRecord: isNew });
+  save();
+
+  $('result-stars').innerHTML = isNew ? '<span class="on">🏆</span>' : '';
+  $('result-title').textContent = isNew ? 'New record!' : "Time's up!";
+  $('result-score').textContent = `${game.correct} correct of ${game.q} answered`;
+  $('points-card').innerHTML = isNew
+    ? pointsCard(earned, [[prev ? `Beat old record of ${prev}` : 'First record', `+${earned}`]])
+    : pointsCard(0, [[`Record to beat: ${prev}`, prev - game.correct === 0 ? 'tie!' : `${prev - game.correct} more`]]);
+  $('result-note').textContent = goalJustMet
+    ? `🎉 Daily goal reached! Streak: ${currentStreak()} day${currentStreak() === 1 ? '' : 's'}.`
+    : isNew ? `Can you beat ${st.record} next time?` : `Beat your record to earn ${basePoints(i)} points.`;
+  $('btn-next').classList.add('hidden');
+}
+
 function finishRound() {
   if (!game || game.finished) return;
   game.finished = true;
   stopTimer();
+  lastLevel = game.level;
+
+  if (game.mode === 'record') {
+    finishRecordRun();
+    show('result');
+    game = null;
+    return;
+  }
 
   const i = game.level;
   const lvl = LEVELS[i];
@@ -361,6 +447,8 @@ function finishRound() {
   const passed = game.correct >= PASS_SCORE;
   const perfect = game.correct === QUESTIONS_PER_ROUND;
   const timeLeft = game.endsAt ? Math.max(0, Math.round((game.endsAt - Date.now()) / 1000)) : 0;
+  const hasNext = i + 1 < LEVELS.length;
+  const nextWasUnlocked = hasNext && isUnlocked(i + 1);
 
   // Points
   const base = basePoints(i);
@@ -389,39 +477,30 @@ function finishRound() {
   if (perfect) st.perfects++;
   st.best = Math.max(st.best, game.correct);
   if (passed && game.mode === 'timed') st.bestTimeLeft = Math.max(st.bestTimeLeft, timeLeft);
-
   state.points += earned;
-  const d = day();
-  d.rounds++;
-  if (passed) d.passed++;
-  d.points += earned;
-  const goalJustMet = !d.done && d.passed >= state.goal;
-  if (goalJustMet) d.done = true;
+  const nextUnlocked = hasNext && isUnlocked(i + 1);
+  const goalJustMet = recordDay(passed, earned,
+    { level: i, mode: game.mode, correct: game.correct, answered: QUESTIONS_PER_ROUND, points: earned,
+      timeLeft: game.mode === 'timed' ? timeLeft : undefined, timeUp: !!game.timeUp, unlocked: nextUnlocked && !nextWasUnlocked });
   save();
 
   // Render
-  lastLevel = i;
   $('result-stars').innerHTML = starsHTML(starsFor(game.correct));
   $('result-title').textContent = perfect ? 'Perfect!' : passed ? 'Great job!' : game.timeUp ? "Time's up!" : 'Almost!';
   $('result-score').textContent = `${game.correct} / ${QUESTIONS_PER_ROUND} correct`;
+  $('points-card').innerHTML = passed
+    ? pointsCard(earned, rows)
+    : pointsCard(0, [[`Get ${PASS_SCORE} right to earn points.`, '']]);
 
-  if (passed) {
-    $('points-card').innerHTML =
-      `<div class="points-total">+${earned}</div>` +
-      rows.map(([a, b]) => `<div class="points-row"><span>${a}</span><span>${b}</span></div>`).join('');
-  } else {
-    $('points-card').innerHTML =
-      `<div class="points-total">+0</div><div class="points-row"><span>Get ${PASS_SCORE} right to pass and earn points.</span></div>`;
-  }
-
-  const hasNext = i + 1 < LEVELS.length;
   let note = '';
   if (goalJustMet) note = `🎉 Daily goal reached! Streak: ${currentStreak()} day${currentStreak() === 1 ? '' : 's'}.`;
-  else if (passed && factor < 1 && hasNext && !everPassed(i + 1)) note = `You've got this one! Try Level ${i + 2} for full points.`;
+  else if (hasNext && nextUnlocked && !nextWasUnlocked) note = `🔓 Level ${i + 2} unlocked!`;
+  else if (hasNext && !nextUnlocked) note = `Get all ${QUESTIONS_PER_ROUND} right to unlock Level ${i + 2}.`;
+  else if (passed && factor < 1 && hasNext && !isCompleted(i + 1)) note = `You've got this one! Try Level ${i + 2} for full points.`;
   else if (passed && factor < 1 && hasNext) note = 'Repeats give fewer points. Harder levels give more!';
   $('result-note').textContent = note;
 
-  $('btn-next').classList.toggle('hidden', !(passed && hasNext));
+  $('btn-next').classList.toggle('hidden', !nextUnlocked);
   $('btn-next').textContent = `Next: Level ${i + 2}`;
   show('result');
   game = null;
@@ -429,12 +508,62 @@ function finishRound() {
 
 /* ---------- progress screen ---------- */
 let calMonth = new Date(); calMonth.setDate(1);
+let selectedDay = todayKey();
+
+const MODE_LABEL = { practice: 'Practice', timed: 'Timed', record: 'Record' };
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function entryHTML(e) {
+  const lvl = LEVELS[e.level];
+  const time = new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  let result, badge = '';
+  if (e.mode === 'record') {
+    result = `${e.correct} correct of ${e.answered}`;
+    if (e.newRecord) badge = '<span class="badge gold">🏆 New record</span>';
+  } else {
+    result = `${e.correct}/${e.answered}${e.timeUp ? ' · time ran out' : e.mode === 'timed' ? ` · ${e.timeLeft}s left` : ''}`;
+    if (e.correct === e.answered) badge = '<span class="badge good">Perfect</span>';
+    else if (e.correct >= PASS_SCORE) badge = '<span class="badge">Passed</span>';
+    else badge = '<span class="badge bad">Not passed</span>';
+    if (e.unlocked) badge += ` <span class="badge good">🔓 Level ${e.level + 2}</span>`;
+  }
+  return `<div class="entry">
+    <div class="entry-time">${time}</div>
+    <div class="entry-body">
+      <div class="entry-title">Level ${e.level + 1} · ${esc(lvl ? lvl.name : '')}</div>
+      <div class="entry-sub">${MODE_LABEL[e.mode] || e.mode} · ${result}</div>
+      <div class="entry-badges">${badge}</div>
+    </div>
+    <div class="entry-pts">${e.points ? '+' + e.points : '0'}</div>
+  </div>`;
+}
+
+function renderDayDetail() {
+  const box = $('day-detail');
+  const info = state.days[selectedDay];
+  const date = new Date(selectedDay + 'T12:00:00');
+  const title = date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  if (!info || !info.rounds) {
+    box.innerHTML = `<div class="dd-head"><b>${title}</b></div><p class="dd-empty">No practice on this day.</p>`;
+    return;
+  }
+  const log = (info.log || []).slice().reverse();
+  box.innerHTML = `
+    <div class="dd-head"><b>${title}</b>${info.done ? '<span class="badge good">Goal met</span>' : ''}</div>
+    <div class="dd-summary">
+      <span><b>${info.rounds}</b> played</span>
+      <span><b>${info.passed}</b> passed</span>
+      <span><b>${info.points}</b> points</span>
+    </div>
+    ${log.length ? log.map(entryHTML).join('') : '<p class="dd-empty">Details are recorded from this version onwards.</p>'}`;
+}
 
 function renderProgress() {
   $('p-streak').textContent = currentStreak();
   $('p-best').textContent = bestStreak();
   $('p-days').textContent = Object.values(state.days).filter((d) => d.done).length;
   $('goal-select').value = String(state.goal);
+  renderBackupNote();
 
   const y = calMonth.getFullYear(), m = calMonth.getMonth();
   $('cal-title').textContent = calMonth.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -450,19 +579,21 @@ function renderProgress() {
   for (let dnum = 1; dnum <= daysIn; dnum++) {
     const key = todayKey(new Date(y, m, dnum));
     const info = state.days[key];
-    const el = document.createElement('div');
-    el.className = 'cal-day' +
+    const el = document.createElement('button');
+    el.dataset.key = key;
+    el.className = 'cal-day' + (key === selectedDay ? ' selected' : '') +
       (info?.done ? ' done' : info?.rounds ? ' partial' : '') +
       (key === today ? ' today' : '') +
       (key > today ? ' future' : '');
     el.textContent = dnum;
-    if (info) el.title = `${info.passed} passed · ${info.points} pts`;
+    if (key > today) el.disabled = true;
     cal.appendChild(el);
   }
+  renderDayDetail();
 }
 
 /* ---------- events ---------- */
-document.querySelectorAll('.seg').forEach((b) =>
+document.querySelectorAll('#mode-switch .seg').forEach((b) =>
   b.addEventListener('click', () => {
     mode = b.dataset.mode;
     localStorage.setItem('mathsteps.mode', mode);
@@ -484,7 +615,13 @@ $('btn-quit').addEventListener('click', () => { stopTimer(); game = null; render
 $('btn-next').addEventListener('click', () => startRound(lastLevel + 1));
 $('btn-retry').addEventListener('click', () => startRound(lastLevel));
 $('btn-home').addEventListener('click', () => { renderHome(); show('home'); });
-$('btn-progress').addEventListener('click', () => { calMonth = new Date(); calMonth.setDate(1); renderProgress(); show('progress'); });
+$('btn-progress').addEventListener('click', () => { calMonth = new Date(); calMonth.setDate(1); selectedDay = todayKey(); renderProgress(); show('progress'); });
+$('calendar').addEventListener('click', (e) => {
+  const b = e.target.closest('.cal-day[data-key]');
+  if (!b || b.disabled) return;
+  selectedDay = b.dataset.key;
+  renderProgress();
+});
 $('btn-back').addEventListener('click', () => { renderHome(); show('home'); });
 $('cal-prev').addEventListener('click', () => { calMonth.setMonth(calMonth.getMonth() - 1); renderProgress(); });
 $('cal-next').addEventListener('click', () => { calMonth.setMonth(calMonth.getMonth() + 1); renderProgress(); });
@@ -495,7 +632,7 @@ $('goal-select').addEventListener('change', (e) => {
   save(); renderProgress();
 });
 $('btn-reset').addEventListener('click', () => {
-  if (confirm('Reset all points, levels and days? This cannot be undone.')) {
+  if (confirm('Reset all points, levels and days? This cannot be undone.\nTip: save a backup first.')) {
     state = defaultState(); save(); renderProgress();
   }
 });
@@ -504,6 +641,117 @@ $('btn-reset').addEventListener('click', () => {
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && game?.endsAt && Date.now() >= game.endsAt) { game.timeUp = true; finishRound(); }
 });
+
+/* ---------- backup & restore ---------- */
+// Progress lives only on this device. A backup file lets it survive reinstalling the app
+// or moving to a new phone.
+function backupFileName() { return `math-steps-backup-${todayKey()}.json`; }
+
+function renderBackupNote() {
+  const t = localStorage.getItem('mathsteps.lastBackup');
+  $('backup-note').textContent = t
+    ? `Last backup: ${new Date(Number(t)).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : 'No backup yet. Save one before deleting the app.';
+}
+
+$('btn-backup').addEventListener('click', async () => {
+  const data = JSON.stringify({
+    app: 'math-steps', format: 1, exportedAt: new Date().toISOString(),
+    state,
+    prefs: { mode: localStorage.getItem('mathsteps.mode'), theme: localStorage.getItem('mathsteps.theme') },
+  });
+  const file = new File([data], backupFileName(), { type: 'application/json' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'Math Steps backup' }); // iPhone: "Save to Files"
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(file);
+      a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    localStorage.setItem('mathsteps.lastBackup', String(Date.now()));
+    renderBackupNote();
+  } catch (err) {
+    if (err?.name !== 'AbortError') alert('Could not save the backup.');
+  }
+});
+
+$('btn-restore').addEventListener('click', () => $('restore-file').click());
+$('restore-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text());
+    if (data.app !== 'math-steps' || !data.state || typeof data.state.levels !== 'object') throw new Error('bad file');
+    const when = new Date(data.exportedAt).toLocaleDateString();
+    const pts = (data.state.points || 0).toLocaleString();
+    if (!confirm(`Restore backup from ${when} (${pts} points)?\nThis replaces the progress on this phone.`)) return;
+    state = { ...defaultState(), ...data.state };
+    save();
+    if (data.prefs?.mode) localStorage.setItem('mathsteps.mode', data.prefs.mode);
+    if (data.prefs?.theme) { localStorage.setItem('mathsteps.theme', data.prefs.theme); applyTheme(data.prefs.theme); }
+    mode = data.prefs?.mode || mode;
+    selectedDay = todayKey();
+    renderProgress();
+    alert('Progress restored!');
+  } catch {
+    alert("That file isn't a Math Steps backup.");
+  }
+});
+
+// Ask the browser not to clear our storage when the phone runs low on space.
+navigator.storage?.persist?.().catch(() => {});
+
+/* ---------- update app ---------- */
+// Re-downloads every file, clears the offline cache and reloads.
+// Progress lives in localStorage, which is not touched.
+const APP_FILES = ['./', './index.html', './style.css', './app.js', './sw.js', './manifest.webmanifest'];
+
+$('btn-update').addEventListener('click', async () => {
+  const btn = $('btn-update'), note = $('update-note');
+  btn.disabled = true;
+  btn.textContent = 'Updating…';
+  try {
+    // Fetch fresh copies first: if we're offline this fails and nothing is removed.
+    await Promise.all(APP_FILES.map((u) => fetch(u, { cache: 'reload' }).then((r) => { if (!r.ok) throw new Error(r.status); })));
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('mathsteps-')).map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+    btn.textContent = 'Restarting…';
+    location.reload();
+  } catch {
+    btn.disabled = false;
+    btn.textContent = 'Update app';
+    note.textContent = "Couldn't update. Check the internet connection and try again.";
+  }
+});
+
+/* ---------- theme ---------- */
+function applyTheme(t) {
+  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  document.querySelectorAll('#theme-switch .seg').forEach((b) => b.classList.toggle('active', b.dataset.theme === (t || 'system')));
+  // Match the browser/status bar to the page background.
+  requestAnimationFrame(() => {
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', bg);
+  });
+}
+document.querySelectorAll('#theme-switch .seg').forEach((b) =>
+  b.addEventListener('click', () => {
+    localStorage.setItem('mathsteps.theme', b.dataset.theme);
+    applyTheme(b.dataset.theme);
+  }));
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(localStorage.getItem('mathsteps.theme')));
+applyTheme(localStorage.getItem('mathsteps.theme'));
 
 renderHome();
 

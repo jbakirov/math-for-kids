@@ -7,13 +7,19 @@ It works offline and installs to an iPhone or Android home screen.
 - **13 levels** in 4 groups: adding and taking away, bigger numbers, times and divide, and challenge.
   Questions also get harder during each 10-question round.
 - **Practice** mode (no clock) and **Timed** mode (beat the clock, ×1.5 points plus a bonus for time left).
-- To unlock the next level, get **8/10** in the current one.
+- **Record** mode: answer as many questions as possible in 60 seconds. Each level has its own record,
+  which is shown on the level list. Beating it earns the level's full points.
+- To unlock the next level, get **all 10** questions right. Getting 8 or more right still earns points.
+- **Light, dark or automatic** theme, set on the progress screen.
 - **Points with diminishing repeats.** The first pass of a level gives full points. Later passes give 60%, 40%,
   then 25%. After 3 perfect rounds a level is *mastered* and gives 10%. Harder levels have a higher base value
   (10, 15, 20 … 70).
 - **Daily tracking.** A day counts as done when the daily goal (1, 3 or 5 passed rounds) is met.
   The app shows a calendar, the current streak and the best streak.
-- Progress is stored on the device (`localStorage`).
+- **Day history.** Tap any day in the calendar to see every round played that day: the level, the mode,
+  the score, the points earned, new records and unlocks.
+- Progress is stored on the device (`localStorage`). Use **Progress → Save backup** to export it to a file
+  (on iPhone: Save to Files or iCloud Drive). Use **Restore** to load it after reinstalling the app or on a new phone.
 
 ## Run locally
 ```sh
@@ -38,3 +44,4 @@ Progress saved in the home-screen app is kept separately from the Safari tab, so
 
 ## Updating
 After you change any file, bump `VERSION` in `sw.js` so installed phones load the new version.
+On a phone, **Progress → Update app** forces a download of the newest version right away. It doesn't touch progress.
