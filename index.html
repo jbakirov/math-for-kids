@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Math Steps</title>
+  <meta name="theme-color" content="#f7f5f0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Math Steps">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main id="app">
+
+    <!-- HOME -->
+    <section id="screen-home" class="screen active">
+      <header class="topbar">
+        <h1>Math Steps</h1>
+        <button class="icon-btn" id="btn-progress" aria-label="Progress">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+
+      <div class="stats-row">
+        <div class="stat"><span class="stat-num" id="home-points">0</span><span class="stat-label">points</span></div>
+        <div class="stat"><span class="stat-num" id="home-streak">0</span><span class="stat-label">day streak</span></div>
+        <div class="stat"><span class="stat-num" id="home-today">0/3</span><span class="stat-label">today</span></div>
+      </div>
+
+      <div class="segmented" role="tablist">
+        <button class="seg active" data-mode="practice">Practice</button>
+        <button class="seg" data-mode="timed">Timed ⏱</button>
+      </div>
+      <p class="mode-hint" id="mode-hint">No clock. Take your time.</p>
+
+      <div class="level-list" id="level-list"></div>
+    </section>
+
+    <!-- GAME -->
+    <section id="screen-game" class="screen">
+      <header class="topbar">
+        <button class="icon-btn" id="btn-quit" aria-label="Quit">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <div class="game-title" id="game-title">Level 1</div>
+        <div class="timer" id="timer"></div>
+      </header>
+
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="timebar-track hidden" id="timebar-track"><div class="timebar-fill" id="timebar-fill"></div></div>
+
+      <div class="question-area">
+        <div class="q-count" id="q-count">1 / 10</div>
+        <div class="question" id="question">2 + 3</div>
+        <div class="answer" id="answer"><span class="placeholder">?</span></div>
+        <div class="feedback" id="feedback"></div>
+      </div>
+
+      <div class="keypad" id="keypad">
+        <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+        <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+        <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+        <button data-k="del" class="key-muted" aria-label="Delete">⌫</button>
+        <button data-k="0">0</button>
+        <button data-k="ok" class="key-ok" aria-label="Check">✓</button>
+      </div>
+    </section>
+
+    <!-- RESULT -->
+    <section id="screen-result" class="screen">
+      <div class="result-wrap">
+        <div class="stars" id="result-stars"></div>
+        <h2 id="result-title">Well done!</h2>
+        <p class="result-score" id="result-score">9 / 10 correct</p>
+        <div class="points-card" id="points-card"></div>
+        <p class="result-note" id="result-note"></p>
+        <div class="result-actions">
+          <button class="btn primary" id="btn-next">Next level</button>
+          <button class="btn" id="btn-retry">Try again</button>
+          <button class="btn ghost" id="btn-home">Home</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROGRESS -->
+    <section id="screen-progress" class="screen">
+      <header class="topbar">
+        <button class="icon-btn" id="btn-back" aria-label="Back">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <h1>Progress</h1>
+        <span class="icon-btn-spacer"></span>
+      </header>
+
+      <div class="stats-row">
+        <div class="stat"><span class="stat-num" id="p-streak">0</span><span class="stat-label">current streak</span></div>
+        <div class="stat"><span class="stat-num" id="p-best">0</span><span class="stat-label">best streak</span></div>
+        <div class="stat"><span class="stat-num" id="p-days">0</span><span class="stat-label">days done</span></div>
+      </div>
+
+      <div class="cal-head">
+        <button class="icon-btn small" id="cal-prev" aria-label="Previous month">‹</button>
+        <span id="cal-title">December 2026</span>
+        <button class="icon-btn small" id="cal-next" aria-label="Next month">›</button>
+      </div>
+      <div class="calendar" id="calendar"></div>
+      <div class="legend">
+        <span><i class="dot done"></i>Goal met</span>
+        <span><i class="dot partial"></i>Practiced</span>
+      </div>
+
+      <div class="settings">
+        <label class="setting">
+          <span>Daily goal (rounds passed)</span>
+          <select id="goal-select">
+            <option value="1">1</option>
+            <option value="3">3</option>
+            <option value="5">5</option>
+          </select>
+        </label>
+        <div class="setting">
+          <span>How points work</span>
+        </div>
+        <p class="small-print">
+          Each level gives more points than the one before. You get full points the first time you pass a level,
+          then 60%, 40% and 25% on repeats. After 3 perfect rounds the level is mastered and gives 10%.
+          Timed mode gives ×1.5, plus a bonus for time left.
+        </p>
+        <button class="btn danger" id="btn-reset">Reset all progress</button>
+      </div>
+    </section>
+
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
