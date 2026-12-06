@@ -20,6 +20,11 @@ It works offline and installs to an iPhone or Android home screen.
   the score, the points earned, new records and unlocks.
 - Progress is stored on the device (`localStorage`). Use **Progress → Save backup** to export it to a file
   (on iPhone: Save to Files or iCloud Drive). Use **Restore** to load it after reinstalling the app or on a new phone.
+- **Automatic sync (optional).** In Progress → Automatic sync, paste a GitHub token that has only the `gist` scope
+  ([create one](https://github.com/settings/tokens/new?scopes=gist&description=Math%20Steps%20sync)). After every round,
+  progress is saved to a secret Gist named `math-steps-progress.json`. To restore on a new install, paste the token again.
+  The token is kept only on the device and is never included in backups. If two devices disagree, the newer copy wins.
+- If nothing has been saved for 3 days, the results screen shows a one-tap **Back up** reminder.
 
 ## Run locally
 ```sh
@@ -43,5 +48,6 @@ The app will be at `https://<your-username>.github.io/math-for-kids/`.
 Progress saved in the home-screen app is kept separately from the Safari tab, so always use the home-screen icon.
 
 ## Updating
-After you change any file, bump `VERSION` in `sw.js` so installed phones load the new version.
-On a phone, **Progress → Update app** forces a download of the newest version right away. It doesn't touch progress.
+For each release, change the number in `version.js` (for example `'6'` → `'7'`), then commit and push.
+Installed apps compare their version with the server's copy when opened. If the server has a newer one, they show
+a **New version is ready** banner and an **Update app** button in Progress. Updating doesn't touch progress.

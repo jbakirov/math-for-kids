@@ -30,6 +30,11 @@
         </button>
       </header>
 
+      <div class="update-banner hidden" id="update-banner">
+        <span>✨ A new version is ready</span>
+        <button class="btn small primary" id="btn-banner-update">Update</button>
+      </div>
+
       <div class="stats-row">
         <div class="stat"><span class="stat-num" id="home-points">0</span><span class="stat-label">points</span></div>
         <div class="stat"><span class="stat-num" id="home-streak">0</span><span class="stat-label">day streak</span></div>
@@ -84,6 +89,7 @@
         <p class="result-score" id="result-score">9 / 10 correct</p>
         <div class="points-card" id="points-card"></div>
         <p class="result-note" id="result-note"></p>
+        <div class="result-extra" id="result-extra"></div>
         <div class="result-actions">
           <button class="btn primary" id="btn-next">Next level</button>
           <button class="btn" id="btn-retry">Try again</button>
@@ -149,6 +155,25 @@
           Timed mode gives ×1.5, plus a bonus for time left.
           Record mode: answer as many as you can in 60 seconds. Beating your record earns the level's full points.
         </p>
+        <div class="setting"><span>Automatic sync</span><span class="pill" id="sync-pill">Off</span></div>
+        <div id="sync-off">
+          <p class="small-print">
+            Saves progress to your GitHub account after every round, so it survives reinstalling the app or a new phone.
+            <a href="https://github.com/settings/tokens/new?scopes=gist&description=Math%20Steps%20sync" target="_blank" rel="noopener">Create a token</a>
+            with only <b>gist</b> ticked (set expiration to "No expiration"), copy it, and paste it here:
+          </p>
+          <input class="text-input" id="sync-token" type="password" placeholder="ghp_…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button class="btn full" id="btn-sync-connect">Connect</button>
+          <p class="small-print center warn" id="sync-msg"></p>
+        </div>
+        <div id="sync-on" class="hidden">
+          <p class="small-print center" id="sync-status"></p>
+          <div class="btn-row">
+            <button class="btn" id="btn-sync-now">Sync now</button>
+            <button class="btn" id="btn-sync-off">Turn off</button>
+          </div>
+        </div>
+        <div class="divider"></div>
         <div class="setting"><span>Backup</span></div>
         <div class="btn-row">
           <button class="btn" id="btn-backup">Save backup</button>
@@ -156,13 +181,17 @@
         </div>
         <input type="file" id="restore-file" accept=".json,application/json" hidden>
         <p class="small-print center" id="backup-note"></p>
-                <button class="btn" id="btn-update">Update app</button>
-        <p class="small-print center" id="update-note">Gets the newest version. Your progress is kept.</p>
+                <div class="setting"><span>App version</span></div>
+        <p class="small-print center" id="update-note"></p>
+        <button class="btn primary full hidden" id="btn-update">Update app</button>
+        <button class="btn ghost full" id="btn-update-check">Check for updates</button>
+        <div class="divider"></div>
         <button class="btn danger" id="btn-reset">Reset all progress</button>
       </div>
     </section>
 
   </main>
+  <script src="version.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

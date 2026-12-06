@@ -143,7 +143,11 @@ function load() {
     return s ? { ...defaultState(), ...s } : defaultState();
   } catch { return defaultState(); }
 }
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+function save() {
+  state.updatedAt = Date.now();
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  scheduleSync(); // cloud sync, if turned on
+}
 
 let state = load();
 let mode = localStorage.getItem('mathsteps.mode') || 'practice';
@@ -197,6 +201,8 @@ function show(name) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
   $('screen-' + name).classList.add('active');
   window.scrollTo(0, 0);
+  if (name === 'result') renderResultExtra();
+  if (name === 'progress') { renderSync(); checkForUpdate(); }
 }
 
 function starsHTML(n) {
@@ -654,7 +660,7 @@ function renderBackupNote() {
     : 'No backup yet. Save one before deleting the app.';
 }
 
-$('btn-backup').addEventListener('click', async () => {
+async function doBackup() {
   const data = JSON.stringify({
     app: 'math-steps', format: 1, exportedAt: new Date().toISOString(),
     state,
@@ -673,10 +679,12 @@ $('btn-backup').addEventListener('click', async () => {
     }
     localStorage.setItem('mathsteps.lastBackup', String(Date.now()));
     renderBackupNote();
+    renderResultExtra();
   } catch (err) {
     if (err?.name !== 'AbortError') alert('Could not save the backup.');
   }
-});
+}
+$('btn-backup').addEventListener('click', doBackup);
 
 $('btn-restore').addEventListener('click', () => $('restore-file').click());
 $('restore-file').addEventListener('change', async (e) => {
@@ -706,14 +714,38 @@ $('restore-file').addEventListener('change', async (e) => {
 navigator.storage?.persist?.().catch(() => {});
 
 /* ---------- update app ---------- */
-// Re-downloads every file, clears the offline cache and reloads.
-// Progress lives in localStorage, which is not touched.
-const APP_FILES = ['./', './index.html', './style.css', './app.js', './sw.js', './manifest.webmanifest'];
+// The version lives in version.js (loaded by the page and the service worker).
+// On open and when returning to the app, we fetch the server's version.js and compare.
+const RUNNING_VERSION = String(window.APP_VERSION || '?');
+const APP_FILES = ['./', './index.html', './style.css', './app.js', './version.js', './sw.js', './manifest.webmanifest'];
+let updateAvailable = null; // null = unknown (offline / not checked yet)
+let lastUpdateCheck = 0;
 
-$('btn-update').addEventListener('click', async () => {
-  const btn = $('btn-update'), note = $('update-note');
-  btn.disabled = true;
-  btn.textContent = 'Updating…';
+async function checkForUpdate(force = false) {
+  if (!navigator.onLine || (!force && Date.now() - lastUpdateCheck < 60000)) return renderUpdate();
+  lastUpdateCheck = Date.now();
+  try {
+    const text = await (await fetch('version.js?t=' + Date.now(), { cache: 'no-store' })).text();
+    const latest = (text.match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/) || [])[1];
+    if (latest) updateAvailable = latest !== RUNNING_VERSION ? latest : false;
+  } catch { /* offline or server unreachable: keep previous answer */ }
+  renderUpdate();
+}
+
+function renderUpdate() {
+  const has = !!updateAvailable;
+  $('update-banner').classList.toggle('hidden', !has);
+  $('btn-update').classList.toggle('hidden', !has);
+  $('btn-update-check').classList.toggle('hidden', has);
+  $('update-note').textContent = has
+    ? `Version ${updateAvailable} is ready (you have ${RUNNING_VERSION}). Your progress is kept.`
+    : updateAvailable === false ? `✓ Up to date · version ${RUNNING_VERSION}`
+    : `Version ${RUNNING_VERSION}`;
+}
+
+async function doUpdate() {
+  const btns = [$('btn-update'), $('btn-banner-update')], note = $('update-note');
+  btns.forEach((b) => { b.disabled = true; b.textContent = 'Updating…'; });
   try {
     // Fetch fresh copies first: if we're offline this fails and nothing is removed.
     await Promise.all(APP_FILES.map((u) => fetch(u, { cache: 'reload' }).then((r) => { if (!r.ok) throw new Error(r.status); })));
@@ -725,14 +757,22 @@ $('btn-update').addEventListener('click', async () => {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map((r) => r.unregister()));
     }
-    btn.textContent = 'Restarting…';
     location.reload();
   } catch {
-    btn.disabled = false;
-    btn.textContent = 'Update app';
+    btns.forEach((b) => { b.disabled = false; b.textContent = 'Update'; });
+    $('btn-update').textContent = 'Update app';
     note.textContent = "Couldn't update. Check the internet connection and try again.";
   }
+}
+
+$('btn-update').addEventListener('click', doUpdate);
+$('btn-banner-update').addEventListener('click', doUpdate);
+$('btn-update-check').addEventListener('click', async () => {
+  $('update-note').textContent = 'Checking…';
+  await checkForUpdate(true);
 });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+window.addEventListener('online', () => checkForUpdate(true));
 
 /* ---------- theme ---------- */
 function applyTheme(t) {
@@ -753,7 +793,240 @@ document.querySelectorAll('#theme-switch .seg').forEach((b) =>
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme(localStorage.getItem('mathsteps.theme')));
 applyTheme(localStorage.getItem('mathsteps.theme'));
 
+/* ---------- cloud sync (GitHub Gist) ----------
+   After every change the progress is written to a secret Gist in the user's GitHub account.
+   The token is kept only on this device (never in backups).
+   Conflict rule: the newer copy wins (state.updatedAt), except unsynced local changes are never dropped. */
+const SYNC_KEY = 'mathsteps.sync';
+const GIST_FILE = 'math-steps-progress.json';
+const REMIND_AFTER_DAYS = 3;
+let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch { return {}; } })();
+let syncTimer = null, syncing = false;
+
+function saveSync() { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); }
+const syncOn = () => !!sync.token;
+
+async function gh(path, opts = {}) {
+  const res = await fetch('https://api.github.com' + path, {
+    ...opts,
+    cache: 'no-store',
+    headers: {
+      Authorization: `Bearer ${sync.token}`,
+      Accept: 'application/vnd.github+json',
+      ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+  });
+  if (!res.ok) { const e = new Error('GitHub ' + res.status); e.status = res.status; throw e; }
+  return res.json();
+}
+
+function progressPayload() {
+  return JSON.stringify({ app: 'math-steps', format: 1, exportedAt: new Date().toISOString(), state }, null, 1);
+}
+
+async function readGist(id) {
+  const g = await gh('/gists/' + id);
+  const f = g.files?.[GIST_FILE];
+  if (!f) return null;
+  const text = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+  return JSON.parse(text);
+}
+
+async function findGist() {
+  for (let page = 1; page <= 5; page++) {
+    const list = await gh(`/gists?per_page=100&page=${page}`);
+    const g = list.find((x) => x.files && x.files[GIST_FILE]);
+    if (g) return g.id;
+    if (list.length < 100) return null;
+  }
+  return null;
+}
+
+async function createGist() {
+  const g = await gh('/gists', {
+    method: 'POST',
+    body: JSON.stringify({
+      description: 'Math Steps progress (auto-sync, please do not edit)',
+      public: false,
+      files: { [GIST_FILE]: { content: progressPayload() } },
+    }),
+  });
+  sync.gistId = g.id;
+}
+
+function scheduleSync() {
+  if (!syncOn()) return;
+  sync.pending = true;
+  saveSync();
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(pushNow, 1200);
+  renderSync();
+}
+
+async function pushNow() {
+  if (!syncOn() || syncing) return;
+  if (!navigator.onLine) return renderSync();
+  syncing = true;
+  renderSync();
+  const version = state.updatedAt;
+  try {
+    const body = JSON.stringify({ files: { [GIST_FILE]: { content: progressPayload() } } });
+    if (!sync.gistId) await createGist();
+    else {
+      try { await gh('/gists/' + sync.gistId, { method: 'PATCH', body }); }
+      catch (e) { if (e.status === 404) await createGist(); else throw e; }
+    }
+    sync.lastSync = Date.now();
+    sync.error = null;
+    if (state.updatedAt === version) sync.pending = false;
+    else setTimeout(pushNow, 500); // something changed while uploading
+  } catch (e) {
+    sync.error = e.status === 401 ? 'auth' : 'network';
+  } finally {
+    syncing = false;
+    saveSync();
+    renderSync();
+  }
+}
+
+function adoptState(remoteState) {
+  state = { ...defaultState(), ...remoteState };
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); // no updatedAt bump: it's the cloud's copy
+  if ($('screen-home').classList.contains('active')) renderHome();
+  if ($('screen-progress').classList.contains('active')) renderProgress();
+}
+
+// On app open / return: take the cloud copy if another device saved something newer.
+async function pullIfNewer() {
+  if (!syncOn() || !sync.gistId || syncing || game || !navigator.onLine) return;
+  try {
+    const remote = (await readGist(sync.gistId))?.state;
+    if (remote && !sync.pending && (remote.updatedAt || 0) > (state.updatedAt || 0)) {
+      adoptState(remote);
+      sync.lastSync = Date.now();
+    } else if (sync.pending || !remote) {
+      sync.pending = true;
+      pushNow();
+    }
+    sync.error = null;
+  } catch (e) {
+    if (e.status === 404) { sync.gistId = null; sync.pending = true; pushNow(); }
+    else if (e.status === 401) sync.error = 'auth';
+  }
+  saveSync();
+  renderSync();
+}
+
+async function connectSync() {
+  const token = $('sync-token').value.trim();
+  const msg = $('sync-msg');
+  if (!token) { msg.textContent = 'Paste the token first.'; return; }
+  const btn = $('btn-sync-connect');
+  btn.disabled = true; btn.textContent = 'Connecting…'; msg.textContent = '';
+  sync = { token };
+  try {
+    const id = await findGist();
+    if (id) {
+      sync.gistId = id;
+      const remote = (await readGist(id))?.state;
+      const localEmpty = !state.points && !Object.keys(state.days).length;
+      const when = remote?.updatedAt ? new Date(remote.updatedAt).toLocaleDateString() : 'earlier';
+      if (remote && (localEmpty || confirm(
+        `Found saved progress in GitHub: ${(remote.points || 0).toLocaleString()} points, last saved ${when}.\n\n` +
+        `OK = use the saved progress\nCancel = keep this phone's progress (${state.points.toLocaleString()} points) and overwrite the saved one`))) {
+        adoptState(remote);
+        sync.lastSync = Date.now();
+      } else {
+        sync.pending = true;
+      }
+    } else {
+      await createGist();
+      sync.lastSync = Date.now();
+    }
+    saveSync();
+    $('sync-token').value = '';
+    if (sync.pending) await pushNow();
+  } catch (e) {
+    sync = {};
+    msg.textContent = e.status === 401 ? "That token didn't work. Check that you copied all of it."
+      : (e.status === 403 || e.status === 404) ? 'The token needs the "gist" permission ticked.'
+      : "Couldn't reach GitHub. Check the internet connection.";
+  } finally {
+    saveSync();
+    btn.disabled = false; btn.textContent = 'Connect';
+    renderSync();
+  }
+}
+
+function timeAgo(t) {
+  const s = Math.round((Date.now() - t) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.round(s / 60)} min ago`;
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`;
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+function syncStatusText() {
+  if (sync.error === 'auth') return '⚠️ The GitHub token stopped working. Disconnect and connect again.';
+  if (syncing) return '☁️ Saving to GitHub…';
+  if (sync.pending && !navigator.onLine) return '☁️ Offline. Will save when back online.';
+  if (sync.pending && sync.error) return "⚠️ Couldn't save to GitHub. Will try again.";
+  if (sync.pending) return '☁️ Saving to GitHub…';
+  return sync.lastSync ? `☁️ Saved to GitHub ${timeAgo(sync.lastSync)}` : '☁️ Connected';
+}
+
+function renderSync() {
+  const on = syncOn();
+  $('sync-off').classList.toggle('hidden', on);
+  $('sync-on').classList.toggle('hidden', !on);
+  $('sync-pill').textContent = on ? 'On' : 'Off';
+  $('sync-pill').classList.toggle('on', on && sync.error !== 'auth');
+  if (on) $('sync-status').textContent = syncStatusText();
+  renderResultExtra();
+}
+
+/* Results screen: cloud status, or a backup reminder when nothing has been saved for a while. */
+function needsBackupReminder() {
+  const hasProgress = state.points > 0 || Object.keys(state.levels).length > 0;
+  if (!hasProgress) return false;
+  const limit = REMIND_AFTER_DAYS * 86400000;
+  if (syncOn()) return sync.error === 'auth' || (!!sync.lastSync && Date.now() - sync.lastSync > limit);
+  const last = Number(localStorage.getItem('mathsteps.lastBackup') || 0);
+  return Date.now() - last > limit;
+}
+
+function renderResultExtra() {
+  const box = $('result-extra');
+  if (needsBackupReminder()) {
+    const last = Number(localStorage.getItem('mathsteps.lastBackup') || 0);
+    box.innerHTML = `
+      <div class="nudge">
+        <div class="nudge-text"><b>💾 Save your progress</b>
+          <span>${last ? `Last backup ${timeAgo(last)}.` : 'No backup yet.'} Or turn on automatic sync in Progress.</span></div>
+        <button class="btn small" id="btn-nudge-backup">Back up</button>
+      </div>`;
+    $('btn-nudge-backup').onclick = doBackup;
+  } else if (syncOn()) {
+    box.innerHTML = `<p class="sync-line">${syncStatusText()}</p>`;
+  } else {
+    box.innerHTML = '';
+  }
+}
+
+$('btn-sync-connect').addEventListener('click', connectSync);
+$('btn-sync-now').addEventListener('click', () => { sync.pending = true; sync.error = sync.error === 'auth' ? 'auth' : null; pushNow(); });
+$('btn-sync-off').addEventListener('click', () => {
+  if (!confirm('Turn off automatic sync?\nProgress stays on this phone and in GitHub.')) return;
+  sync = {}; saveSync(); renderSync();
+});
+window.addEventListener('online', () => { if (sync.pending) pushNow(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullIfNewer(); });
+setInterval(() => { if ($('screen-progress').classList.contains('active') && syncOn()) renderSync(); }, 30000);
+
 renderHome();
+renderSync();
+pullIfNewer();
+checkForUpdate(true);
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
