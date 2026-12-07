@@ -129,13 +129,254 @@ const LEVELS = [
       if (kind === 'mul-sub') { const a = rand(2, lerp(5, 9, t)), b = rand(2, 9), c = rand(1, a * b); return { text: `${a} × ${b} − ${c}`, answer: a * b - c }; }
       const a = rand(1, 6), b = rand(1, 6), c = rand(2, lerp(4, 9, t)); return { text: `(${a} + ${b}) × ${c}`, answer: (a + b) * c };
     } },
+
+  // Next level: big numbers
+  { group: 'Next level: big numbers', name: '+ and − within 1000', desc: '345 + 278, 702 − 156', time: 150,
+    gen: (t) => {
+      // early questions use whole tens, later ones need carrying and borrowing
+      const unit = t < 0.3 ? 10 : 1;
+      const max = lerp(500, 999, t);
+      if (Math.random() < 0.5) {
+        const a = rand(100, max - 50), b = rand(20, max - a);
+        const A = Math.floor(a / unit) * unit, B = Math.max(unit, Math.floor(b / unit) * unit);
+        return { text: `${A} + ${B}`, answer: A + B };
+      }
+      const a = rand(lerp(200, 400, t), max), b = rand(lerp(20, 100, t), a - 10);
+      const A = Math.floor(a / unit) * unit, B = Math.max(unit, Math.floor(b / unit) * unit);
+      return { text: `${A} − ${B}`, answer: A - B };
+    } },
+  { group: 'Next level: big numbers', name: 'Times tables to 12', desc: '11 × 7, 12 × 8', time: 90,
+    gen: (t) => mul(t < 0.4 ? [6, 7, 11, 12] : [6, 7, 8, 9, 11, 12], lerp(9, 12, t)) },
+  { group: 'Next level: big numbers', name: 'Multiply big × small', desc: '23 × 4', time: 150,
+    gen: (t) => {
+      const a = t < 0.3 ? rand(1, 9) * 10 + rand(1, 3) : rand(lerp(12, 20, t), lerp(40, 99, t));
+      const b = rand(2, lerp(4, 9, t));
+      return { text: `${a} × ${b}`, answer: a * b };
+    } },
+  { group: 'Next level: big numbers', name: 'Divide big numbers', desc: '84 ÷ 4, 135 ÷ 5', time: 150,
+    gen: (t) => {
+      const d = rand(2, lerp(4, 9, t));
+      const q = rand(11, lerp(20, 60, t));
+      return { text: `${d * q} ÷ ${d}`, answer: q };
+    } },
+  { group: 'Next level: big numbers', name: 'Doubles & halves', desc: 'double 36, half of 84', time: 100,
+    gen: (t) => {
+      const n = rand(lerp(11, 30, t), lerp(40, 250, t));
+      return Math.random() < 0.5
+        ? { text: `Double ${n}`, answer: n * 2 }
+        : { text: `Half of ${n * 2}`, answer: n };
+    } },
+
+  // Next level: expert
+  { group: 'Next level: expert', name: 'Order of operations', desc: '2 + 3 × 4', time: 130,
+    gen: (t) => {
+      const kinds = t < 0.4 ? ['add-mul', 'mul-add'] : ['add-mul', 'sub-mul', 'mul-mul', 'div-add', 'paren-sub'];
+      const kind = pick(kinds);
+      const b = rand(2, lerp(5, 9, t)), c = rand(2, 9);
+      if (kind === 'add-mul') { const a = rand(1, 20); return { text: `${a} + ${b} × ${c}`, answer: a + b * c }; }
+      if (kind === 'mul-add') { const a = rand(1, 20); return { text: `${b} × ${c} + ${a}`, answer: b * c + a }; }
+      if (kind === 'sub-mul') { const a = b * c + rand(1, 30); return { text: `${a} − ${b} × ${c}`, answer: a - b * c }; }
+      if (kind === 'mul-mul') { const d = rand(2, 5), e = rand(2, 5); return { text: `${b} × ${c} + ${d} × ${e}`, answer: b * c + d * e }; }
+      if (kind === 'div-add') { const a = rand(1, 20); return { text: `${b * c} ÷ ${b} + ${a}`, answer: c + a }; }
+      const a = rand(2, 9), d = rand(1, (a + b) * c - 1); return { text: `(${a} + ${b}) × ${c} − ${d}`, answer: (a + b) * c - d };
+    } },
+  { group: 'Next level: expert', name: 'Fractions of a number', desc: '½ of 18, ¾ of 20', time: 120,
+    gen: (t) => {
+      const unit = [[1, 2, '½'], [1, 3, '⅓'], [1, 4, '¼'], [1, 5, '⅕'], [1, 10, '⅒']];
+      const more = [[2, 3, '⅔'], [3, 4, '¾'], [2, 5, '⅖'], [3, 5, '⅗'], [4, 5, '⅘'], [3, 8, '⅜'], [5, 6, '⅚']];
+      const [n, d, ch] = pick(t < 0.4 ? unit : t < 0.7 ? [...unit, ...more] : more);
+      const whole = d * rand(1, lerp(5, 12, t));
+      return { text: `${ch} of ${whole}`, answer: (whole / d) * n };
+    } },
+  { group: 'Next level: expert', name: 'Number patterns', desc: '3, 7, 11, 15, ?', time: 130,
+    gen: (t) => {
+      const kind = t < 0.4 ? 'up' : pick(['up', 'down', 'double', 'middle']);
+      if (kind === 'double') {
+        const a = rand(1, 6); const s = [a, a * 2, a * 4, a * 8];
+        return { text: `${s.join(', ')}, ?`, answer: a * 16 };
+      }
+      const step = rand(2, lerp(5, 12, t));
+      if (kind === 'down') {
+        const a = step * 5 + rand(0, 30); const s = [a, a - step, a - 2 * step, a - 3 * step];
+        return { text: `${s.join(', ')}, ?`, answer: a - 4 * step };
+      }
+      const a = rand(1, lerp(10, 40, t)); const s = [a, a + step, a + 2 * step, a + 3 * step, a + 4 * step];
+      if (kind === 'middle') {
+        const k = rand(1, 3); const shown = s.slice(); shown[k] = '?';
+        return { text: shown.join(', '), answer: s[k] };
+      }
+      return { text: `${s.slice(0, 4).join(', ')}, ?`, answer: s[4] };
+    } },
+  { group: 'Next level: expert', name: 'Story problems', desc: '3 bags of 5 apples', time: 200,
+    gen: (t) => {
+      const easy = [
+        () => { const a = rand(5, 40), b = rand(5, 40); return { text: `${a} red cars and ${b} blue cars. How many cars?`, answer: a + b }; },
+        () => { const a = rand(15, 60), b = rand(3, a - 2); return { text: `You have ${a} stickers and give away ${b}. How many are left?`, answer: a - b }; },
+        () => { const a = rand(2, 9), b = rand(2, 10); return { text: `${a} bags with ${b} apples in each. How many apples?`, answer: a * b }; },
+        () => { const k = rand(2, 9), q = rand(2, 10); return { text: `${k * q} cookies shared by ${k} kids. How many each?`, answer: q }; },
+      ];
+      const hard = [
+        () => { const k = rand(3, 12); return { text: `How many legs do ${k} dogs have?`, answer: k * 4 }; },
+        () => { const p = rand(60, 300), r = rand(15, p - 10); return { text: `A book has ${p} pages. You read ${r}. How many pages are left?`, answer: p - r }; },
+        () => { const a = rand(3, 9), b = rand(4, 12), c = rand(1, a * b - 1); return { text: `${a} packs of ${b} pencils. ${c} get lost. How many are left?`, answer: a * b - c }; },
+        () => { const a = rand(3, 9), b = rand(2, 9), c = rand(5, 30); return { text: `${a} rows of ${b} chairs, plus ${c} more chairs. How many chairs?`, answer: a * b + c }; },
+        () => { const s = rand(10, 40), w = rand(2, 7); return { text: `You save ${s} coins every week. How many after ${w} weeks?`, answer: s * w }; },
+        () => { const k = rand(2, 6), q = rand(3, 9), x = rand(1, 10); return { text: `${k * q + x} marbles. Each of ${k} friends gets ${q}. How many are left?`, answer: x }; },
+      ];
+      return pick(t < 0.4 ? easy : [...easy, ...hard, ...hard])();
+    } },
 ];
 
-const basePoints = (i) => 10 + 5 * i; // level 1 = 10, level 13 = 70
+/* ---------- lessons ----------
+   One short lesson per level (same order as LEVELS): the big idea, worked examples
+   whose steps are revealed with a tap, and a tip.                              */
+const LESSONS = [
+  { idea: 'Adding puts two groups together. Start with the bigger number and count on.',
+    examples: [
+      { q: '3 + 5', steps: ['Start at the bigger number: 5', 'Count on 3 more: 6, 7, 8'], a: 8 },
+      { q: '6 + 4', steps: ['6 and 4 are a pair that makes 10', 'Know your pairs: 1+9, 2+8, 3+7, 4+6, 5+5'], a: 10 },
+    ],
+    tip: 'Adding 0 changes nothing: 7 + 0 = 7.' },
+  { idea: 'Taking away means some go away. Count back, or count up from the small number.',
+    examples: [
+      { q: '9 − 3', steps: ['Start at 9', 'Count back 3: 8, 7, 6'], a: 6 },
+      { q: '8 − 6', steps: ['The numbers are close, so count up', 'From 6 to 8 is 2 steps: 7, 8'], a: 2 },
+    ],
+    tip: 'Check with adding: 6 + 3 = 9, so 9 − 3 = 6.' },
+  { idea: 'To add past 10, fill up to 10 first, then add what is left.',
+    examples: [
+      { q: '8 + 5', steps: ['8 needs 2 more to make 10', 'Split 5 into 2 and 3', '8 + 2 = 10, then 10 + 3 = 13'], a: 13 },
+      { q: '7 + 7', steps: ['It is a double!', '7 + 7 = 14'], a: 14 },
+    ],
+    tip: 'Doubles help: if 6 + 6 = 12, then 6 + 7 is one more, 13.' },
+  { idea: 'To take away past 10, go back to 10 first, then take away the rest.',
+    examples: [
+      { q: '15 − 7', steps: ['15 back to 10 is 5', 'Split 7 into 5 and 2', '15 − 5 = 10, then 10 − 2 = 8'], a: 8 },
+      { q: '13 − 9', steps: ['Taking away 9 is like taking away 10, then adding 1 back', '13 − 10 = 3, 3 + 1 = 4'], a: 4 },
+    ],
+    tip: 'Think of the adding fact: 8 + 7 = 15, so 15 − 7 = 8.' },
+  { idea: 'Read the sign first! + makes the number bigger, − makes it smaller.',
+    examples: [
+      { q: '9 + 8', steps: ['Plus: fill to 10', '9 + 1 = 10, then 10 + 7 = 17'], a: 17 },
+      { q: '14 − 6', steps: ['Minus: back to 10', '14 − 4 = 10, then 10 − 2 = 8'], a: 8 },
+    ],
+    tip: 'If your answer is bigger than the first number, it should be a + question.' },
+  { idea: 'Tens are like ones with a zero. 3 tens and 4 tens make 7 tens.',
+    examples: [
+      { q: '30 + 40', steps: ['3 + 4 = 7', 'So 3 tens + 4 tens = 7 tens = 70'], a: 70 },
+      { q: '52 + 20', steps: ['Only the tens change', '5 tens + 2 tens = 7 tens', 'The 2 ones stay: 72'], a: 72 },
+    ],
+    tip: 'Adding tens never changes the ones digit.' },
+  { idea: 'Split numbers into tens and ones. Add the tens, then the ones.',
+    examples: [
+      { q: '47 + 28', steps: ['Tens: 40 + 20 = 60', 'Ones: 7 + 8 = 15', '60 + 15 = 75'], a: 75 },
+      { q: '63 − 19', steps: ['19 is almost 20', '63 − 20 = 43', 'You took 1 too many, so add it back: 44'], a: 44 },
+    ],
+    tip: 'Numbers ending in 8 or 9? Round to the next ten, then fix it.' },
+  { idea: 'Times means groups of. 5 × 3 is 3 groups of 5, or 5 + 5 + 5.',
+    examples: [
+      { q: '2 × 7', steps: ['Times 2 is a double', '7 + 7 = 14'], a: 14 },
+      { q: '5 × 6', steps: ['Count in fives: 5, 10, 15, 20, 25, 30'], a: 30 },
+      { q: '10 × 8', steps: ['Times 10: put a 0 on the end', '8 → 80'], a: 80 },
+    ],
+    tip: 'Times 5 answers always end in 0 or 5.' },
+  { idea: 'Use the facts you know to find the ones you don’t.',
+    examples: [
+      { q: '4 × 7', steps: ['Times 4 is double, then double again', '7 doubled is 14, 14 doubled is 28'], a: 28 },
+      { q: '9 × 6', steps: ['9 is 10 − 1', '10 × 6 = 60, take away one 6', '60 − 6 = 54'], a: 54 },
+      { q: '7 × 8', steps: ['Remember 5, 6, 7, 8: 56 = 7 × 8'], a: 56 },
+    ],
+    tip: 'Order doesn’t matter: 3 × 8 is the same as 8 × 3.' },
+  { idea: 'Dividing is sharing into equal groups. Ask: what times the small number gives the big one?',
+    examples: [
+      { q: '56 ÷ 7', steps: ['7 × ? = 56', '7 × 8 = 56'], a: 8 },
+      { q: '30 ÷ 5', steps: ['Count in fives to 30: 5, 10, 15, 20, 25, 30', 'That is 6 fives'], a: 6 },
+    ],
+    tip: 'Every divide fact is a times fact backwards.' },
+  { idea: 'The ? is a number hiding. Use the opposite operation to find it.',
+    examples: [
+      { q: '7 + ? = 12', steps: ['What do you add to 7 to get 12?', '12 − 7 = 5'], a: 5 },
+      { q: '? − 4 = 9', steps: ['Something minus 4 is 9', 'Put the 4 back: 9 + 4 = 13'], a: 13 },
+      { q: '6 × ? = 42', steps: ['42 ÷ 6 = 7'], a: 7 },
+    ],
+    tip: 'Check: put your answer in place of the ? and see if it is true.' },
+  { idea: 'Every question could be +, −, × or ÷. Look at the sign before you start.',
+    examples: [
+      { q: '36 ÷ 4', steps: ['÷: 4 × ? = 36', '4 × 9 = 36'], a: 9 },
+      { q: '58 + 25', steps: ['+: 50 + 20 = 70, 8 + 5 = 13', '70 + 13 = 83'], a: 83 },
+    ],
+    tip: 'Slow down for one second to read the sign. It saves mistakes.' },
+  { idea: 'Two steps: do × before + and −. Brackets ( ) always go first.',
+    examples: [
+      { q: '3 × 4 + 5', steps: ['First 3 × 4 = 12', 'Then 12 + 5 = 17'], a: 17 },
+      { q: '(2 + 3) × 4', steps: ['Brackets first: 2 + 3 = 5', 'Then 5 × 4 = 20'], a: 20 },
+    ],
+    tip: 'Remember the answer to the first step before doing the second.' },
+  { idea: 'Big numbers have hundreds, tens and ones. Add or take away each part.',
+    examples: [
+      { q: '345 + 278', steps: ['Hundreds: 300 + 200 = 500', 'Tens: 40 + 70 = 110', 'Ones: 5 + 8 = 13', '500 + 110 + 13 = 623'], a: 623 },
+      { q: '702 − 156', steps: ['Count up from 156', '156 → 200 is 44', '200 → 702 is 502', '44 + 502 = 546'], a: 546 },
+    ],
+    tip: 'Estimate first: 345 + 278 is about 350 + 280 = 630. Your answer should be close.' },
+  { idea: 'Times 11 and 12 are times 10 plus a little more.',
+    examples: [
+      { q: '11 × 7', steps: ['10 × 7 = 70', 'Plus one more 7: 70 + 7 = 77'], a: 77 },
+      { q: '12 × 8', steps: ['10 × 8 = 80', '2 × 8 = 16', '80 + 16 = 96'], a: 96 },
+    ],
+    tip: '11 × a single digit repeats the digit: 11 × 4 = 44.' },
+  { idea: 'Split the big number into tens and ones. Multiply each part, then add.',
+    examples: [
+      { q: '23 × 4', steps: ['20 × 4 = 80', '3 × 4 = 12', '80 + 12 = 92'], a: 92 },
+      { q: '58 × 3', steps: ['50 × 3 = 150', '8 × 3 = 24', '150 + 24 = 174'], a: 174 },
+    ],
+    tip: '20 × 4 is 2 × 4 with a zero on the end.' },
+  { idea: 'Split the big number into parts that divide easily.',
+    examples: [
+      { q: '84 ÷ 4', steps: ['84 = 80 + 4', '80 ÷ 4 = 20, 4 ÷ 4 = 1', '20 + 1 = 21'], a: 21 },
+      { q: '135 ÷ 5', steps: ['135 = 100 + 35', '100 ÷ 5 = 20, 35 ÷ 5 = 7', '20 + 7 = 27'], a: 27 },
+    ],
+    tip: 'Check by multiplying back: 21 × 4 = 84 ✓' },
+  { idea: 'Double means times 2. Half means split into 2 equal parts.',
+    examples: [
+      { q: 'Double 36', steps: ['Double the tens: 30 → 60', 'Double the ones: 6 → 12', '60 + 12 = 72'], a: 72 },
+      { q: 'Half of 84', steps: ['Half of 80 is 40', 'Half of 4 is 2', '40 + 2 = 42'], a: 42 },
+    ],
+    tip: 'Half of an odd tens number? Half of 70 is 35, because 35 + 35 = 70.' },
+  { idea: 'Order matters! Do × and ÷ first, from left to right. Then + and −. Brackets come before everything.',
+    examples: [
+      { q: '2 + 3 × 4', steps: ['× first: 3 × 4 = 12', 'Then 2 + 12 = 14', 'Not 20!'], a: 14 },
+      { q: '40 − 3 × 5', steps: ['× first: 3 × 5 = 15', 'Then 40 − 15 = 25'], a: 25 },
+      { q: '4 × 3 + 2 × 5', steps: ['Both × first: 12 and 10', 'Then 12 + 10 = 22'], a: 22 },
+    ],
+    tip: 'Find the × and ÷ signs first and circle them in your head.' },
+  { idea: 'To find a fraction of a number: divide by the bottom, multiply by the top.',
+    examples: [
+      { q: '¼ of 20', steps: ['Split 20 into 4 equal parts', '20 ÷ 4 = 5'], a: 5 },
+      { q: '¾ of 20', steps: ['¼ of 20 is 5', '¾ is 3 of those parts', '3 × 5 = 15'], a: 15 },
+      { q: '⅔ of 18', steps: ['18 ÷ 3 = 6', '2 × 6 = 12'], a: 12 },
+    ],
+    tip: '½ of a number is the same as half of it.' },
+  { idea: 'Find the rule: how does the pattern change from one number to the next?',
+    examples: [
+      { q: '3, 7, 11, 15, ?', steps: ['3 → 7 is +4, 7 → 11 is +4', 'The rule is +4', '15 + 4 = 19'], a: 19 },
+      { q: '2, 4, 8, 16, ?', steps: ['Each number is doubled', '16 × 2 = 32'], a: 32 },
+      { q: '50, 44, 38, 32, ?', steps: ['The numbers go down by 6', '32 − 6 = 26'], a: 26 },
+    ],
+    tip: 'Check the rule works for every step, not just the first one.' },
+  { idea: 'Read the story, find the numbers, and decide: put together (+), take away (−), groups of (×) or share (÷)?',
+    examples: [
+      { q: '3 bags with 5 apples in each. How many apples?', steps: ['"In each" means equal groups: ×', '3 × 5 = 15'], a: 15 },
+      { q: '24 cookies shared by 4 kids. How many each?', steps: ['"Shared" means ÷', '24 ÷ 4 = 6'], a: 6 },
+      { q: '4 packs of 6 pencils. 5 get lost. How many are left?', steps: ['Two steps!', 'First 4 × 6 = 24 pencils', 'Then 24 − 5 = 19'], a: 19 },
+    ],
+    tip: 'Words like "left" and "fewer" mean take away. "Each" often means × or ÷.' },
+];
+
+const basePoints = (i) => 10 + 5 * i; // level 1 = 10, level 22 = 115
 
 /* ---------- storage ---------- */
 function defaultState() {
-  return { points: 0, goal: 3, levels: {}, days: {} };
+  return { points: 0, goal: 3, levels: {}, days: {}, lessons: {} };
 }
 function load() {
   try {
@@ -254,20 +495,75 @@ function renderHome() {
       if (mode === 'timed') descExtra = ` · ${lvl.time}s`;
     }
 
-    const btn = document.createElement('button');
-    btn.className = 'level' + (isCompleted(i) ? ' passed' : '');
-    btn.disabled = !unlocked;
-    btn.innerHTML = `
+    // A div (not a button) so the lesson button can sit inside it.
+    const row = document.createElement('div');
+    row.className = 'level' + (isCompleted(i) ? ' passed' : '') + (unlocked ? '' : ' locked');
+    row.setAttribute('role', 'button');
+    row.tabIndex = unlocked ? 0 : -1;
+    if (!unlocked) row.setAttribute('aria-disabled', 'true');
+    row.innerHTML = `
       <div class="level-num">${unlocked ? i + 1 : '🔒'}</div>
       <div class="level-body">
         <div class="level-name">${lvl.name}</div>
         <div class="level-desc">${lvl.desc}${descExtra}</div>
+        <button class="lesson-link" aria-label="Lesson for level ${i + 1}">📖 Lesson</button>
       </div>
       <div class="level-side">${side}</div>`;
-    btn.addEventListener('click', () => startRound(i));
-    list.appendChild(btn);
+    row.querySelector('.lesson-link').addEventListener('click', (e) => { e.stopPropagation(); openLesson(i, false); });
+    row.addEventListener('click', () => openLevel(i));
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLevel(i); } });
+    list.appendChild(row);
   });
 }
+
+/* ---------- lessons ---------- */
+// The first time a level is opened, its lesson is shown before the round starts.
+function openLevel(i) {
+  if (!isUnlocked(i)) return;
+  const played = ['practice', 'timed', 'record'].some((m) => state.levels[i]?.[m]?.plays);
+  if (!played && !state.lessons?.[i] && LESSONS[i]) return openLesson(i, true);
+  startRound(i);
+}
+
+let lessonLevel = 0;
+function openLesson(i, firstTime) {
+  lessonLevel = i;
+  const lesson = LESSONS[i], lvl = LEVELS[i];
+  const unlocked = isUnlocked(i);
+  $('lesson-kicker').textContent = firstTime ? `New level · Level ${i + 1}` : `Lesson · Level ${i + 1}`;
+  $('lesson-title').textContent = lvl.name;
+  $('lesson-idea').textContent = lesson.idea;
+  $('lesson-examples').innerHTML = lesson.examples.map((ex, k) => `
+    <div class="ex" data-k="${k}">
+      <div class="ex-q${ex.q.length > 14 ? ' long' : ''}">${esc(ex.q)}</div>
+      <button class="ex-reveal">Think first, then tap to see how</button>
+      <ol class="ex-steps hidden">${ex.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="ex-answer hidden">= ${ex.a}</div>
+    </div>`).join('');
+  $('lesson-tip').textContent = lesson.tip;
+  $('btn-lesson-start').textContent = unlocked ? `Start Level ${i + 1}` : `🔒 Unlocks after Level ${i}`;
+  $('btn-lesson-start').disabled = !unlocked;
+  show('lesson');
+}
+
+function markLessonSeen(i) {
+  if (state.lessons?.[i]) return;
+  (state.lessons ||= {})[i] = true;
+  save();
+}
+
+$('lesson-examples').addEventListener('click', (e) => {
+  const ex = e.target.closest('.ex');
+  if (!ex) return;
+  ex.querySelector('.ex-reveal').classList.add('hidden');
+  ex.querySelector('.ex-steps').classList.remove('hidden');
+  ex.querySelector('.ex-answer').classList.remove('hidden');
+});
+$('btn-lesson-start').addEventListener('click', () => { markLessonSeen(lessonLevel); startRound(lessonLevel); });
+$('btn-lesson-back').addEventListener('click', () => {
+  if (isUnlocked(lessonLevel)) markLessonSeen(lessonLevel);
+  renderHome(); show('home');
+});
 
 /* ---------- game ---------- */
 let game = null;
@@ -330,6 +626,8 @@ function nextQuestion() {
   game.input = '';
   game.locked = false;
   $('question').textContent = game.current.text;
+  const len = game.current.text.length;
+  $('question').className = 'question' + (len > 24 ? ' long' : len > 12 ? ' medium' : '');
   $('feedback').textContent = '';
   $('answer').className = 'answer';
   updateCounter();
@@ -432,6 +730,7 @@ function finishRecordRun() {
     ? `🎉 Daily goal reached! Streak: ${currentStreak()} day${currentStreak() === 1 ? '' : 's'}.`
     : isNew ? `Can you beat ${st.record} next time?` : `Beat your record to earn ${basePoints(i)} points.`;
   $('btn-next').classList.add('hidden');
+  $('btn-result-lesson').classList.add('hidden');
 }
 
 function finishRound() {
@@ -507,6 +806,7 @@ function finishRound() {
   $('result-note').textContent = note;
 
   $('btn-next').classList.toggle('hidden', !nextUnlocked);
+  $('btn-result-lesson').classList.toggle('hidden', perfect || !LESSONS[i]);
   $('btn-next').textContent = `Next: Level ${i + 2}`;
   show('result');
   game = null;
@@ -620,6 +920,7 @@ document.addEventListener('keydown', (e) => {
 $('btn-quit').addEventListener('click', () => { stopTimer(); game = null; renderHome(); show('home'); });
 $('btn-next').addEventListener('click', () => startRound(lastLevel + 1));
 $('btn-retry').addEventListener('click', () => startRound(lastLevel));
+$('btn-result-lesson').addEventListener('click', () => openLesson(lastLevel, false));
 $('btn-home').addEventListener('click', () => { renderHome(); show('home'); });
 $('btn-progress').addEventListener('click', () => { calMonth = new Date(); calMonth.setDate(1); selectedDay = todayKey(); renderProgress(); show('progress'); });
 $('calendar').addEventListener('click', (e) => {

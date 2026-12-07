@@ -4,8 +4,13 @@ Minimal arithmetic practice for elementary school. A static web app with no buil
 It works offline and installs to an iPhone or Android home screen.
 
 ## Features
-- **13 levels** in 4 groups: adding and taking away, bigger numbers, times and divide, and challenge.
+- **22 levels** in 6 groups: adding and taking away, bigger numbers, times and divide, challenge, and two
+  *Next level* groups (numbers to 1000, times tables to 12, big × small, big ÷ small, doubles and halves,
+  order of operations, fractions of a number, number patterns and story problems).
   Questions also get harder during each 10-question round.
+- **A lesson for every level.** It explains the idea, shows worked examples (tap to see the steps) and gives a tip.
+  The lesson opens the first time a level is played, from the **📖 Lesson** button on each level,
+  and from **Review the lesson** on the results screen when a round wasn't perfect.
 - **Practice** mode (no clock) and **Timed** mode (beat the clock, ×1.5 points plus a bonus for time left).
 - **Record** mode: answer as many questions as possible in 60 seconds. Each level has its own record,
   which is shown on the level list. Beating it earns the level's full points.

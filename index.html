@@ -93,9 +93,29 @@
         <div class="result-actions">
           <button class="btn primary" id="btn-next">Next level</button>
           <button class="btn" id="btn-retry">Try again</button>
+          <button class="btn" id="btn-result-lesson">📖 Review the lesson</button>
           <button class="btn ghost" id="btn-home">Home</button>
         </div>
       </div>
+    </section>
+
+    <!-- LESSON -->
+    <section id="screen-lesson" class="screen">
+      <header class="topbar">
+        <button class="icon-btn" id="btn-lesson-back" aria-label="Back">
+          <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="game-title" id="lesson-kicker">Lesson</div>
+        <span class="icon-btn-spacer"></span>
+      </header>
+      <div class="lesson">
+        <h2 id="lesson-title"></h2>
+        <p class="lesson-idea" id="lesson-idea"></p>
+        <div class="lesson-label">Examples</div>
+        <div class="lesson-examples" id="lesson-examples"></div>
+        <div class="lesson-tip"><b>💡 Tip</b><span id="lesson-tip"></span></div>
+      </div>
+      <button class="btn primary full lesson-start" id="btn-lesson-start">Start</button>
     </section>
 
     <!-- PROGRESS -->
